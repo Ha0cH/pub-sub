@@ -24,10 +24,23 @@ func main() {
 	fmt.Println("Connected to RabbitMQ server!")
 	amqpChan, err := connection.Channel()
 	if err != nil {
-		log.Printf("Creating a channel in RabbitMQ connection: %v", err)
-		return
+		log.Fatalf("Creating a channel in RabbitMQ connection: %v", err)
 	}
 	defer amqpChan.Close()
+
+	logsChan, queue, err := pubsub.DeclareAndBind(
+		connection,
+		routing.ExchangePerilTopic,
+		routing.GameLogSlug,
+		routing.GameLogSlug+".*",
+		pubsub.Durable,
+	)
+	if err != nil {
+		log.Printf("Declaring and binding logs queue: %v", err)
+		return
+	}
+	defer logsChan.Close()
+	fmt.Printf("Queue %v declared and bound!\n", queue.Name)
 
 	signalChan := make(chan os.Signal, 1)
 	signal.Notify(signalChan, os.Interrupt)
