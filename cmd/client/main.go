@@ -33,9 +33,52 @@ func main() {
 		return
 	}
 
+	gameState := gamelogic.NewGameState(userName)
+
 	signalChan := make(chan os.Signal, 1)
 	signal.Notify(signalChan, os.Interrupt)
 	defer signal.Stop(signalChan)
-	<-signalChan
-	fmt.Println("Player disconnecting...")
+
+	inputChan := make(chan []string)
+	go func() {
+		for {
+			inputChan <- gamelogic.GetInput()
+		}
+	}()
+
+	for {
+		select {
+		case <-signalChan:
+			fmt.Println("Shutting down...")
+			return
+		case playerInput := <-inputChan:
+			if len(playerInput) == 0 {
+				continue
+			}
+			switch playerInput[0] {
+			case "spawn":
+				err := gameState.CommandSpawn(playerInput)
+				if err != nil {
+					fmt.Printf("Spawn error: %v", err)
+				}
+			case "move":
+				_, err := gameState.CommandMove(playerInput)
+				if err != nil {
+					fmt.Printf("Move error: %v", err)
+				}
+			case "status":
+				gameState.CommandStatus()
+			case "help":
+				gamelogic.PrintClientHelp()
+			case "spam":
+				fmt.Println("Spamming not allowed yet!")
+			case "quit":
+				gamelogic.PrintQuit()
+				return
+			default:
+				fmt.Println("Unknown command")
+			}
+
+		}
+	}
 }
