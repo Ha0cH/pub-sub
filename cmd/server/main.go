@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 
+	"github.com/bootdotdev/learn-pub-sub-starter/internal/gamelogic"
 	"github.com/bootdotdev/learn-pub-sub-starter/internal/pubsub"
 	"github.com/bootdotdev/learn-pub-sub-starter/internal/routing"
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -23,16 +24,67 @@ func main() {
 	fmt.Println("Connected to RabbitMQ server!")
 	amqpChan, err := connection.Channel()
 	if err != nil {
-		log.Fatalf("Creating a channel in RabbitMQ conection: %v", err)
+		log.Printf("Creating a channel in RabbitMQ connection: %v", err)
+		return
 	}
-	err = pubsub.PublishJSON(amqpChan, routing.ExchangePerilDirect, routing.PauseKey, routing.PlayingState{IsPaused: true})
-	if err != nil {
-		log.Fatalf("Publishing a message to the exchange: %v", err)
-	}
+	defer amqpChan.Close()
 
 	signalChan := make(chan os.Signal, 1)
 	signal.Notify(signalChan, os.Interrupt)
 	defer signal.Stop(signalChan)
-	<-signalChan
-	fmt.Println("\nShutting down...")
+
+	gamelogic.PrintServerHelp()
+
+	inputChan := make(chan []string)
+
+	go func() {
+		for {
+			inputChan <- gamelogic.GetInput()
+		}
+	}()
+
+	for {
+		select {
+		case <-signalChan:
+			fmt.Println("\nShutting down...")
+			return
+
+		case playerInput := <-inputChan:
+			if len(playerInput) == 0 {
+				continue
+			}
+			switch playerInput[0] {
+			case "pause":
+				fmt.Println("Sending a pause message")
+				err = pubsub.PublishJSON(
+					amqpChan,
+					routing.ExchangePerilDirect,
+					routing.PauseKey,
+					routing.PlayingState{IsPaused: true},
+				)
+				if err != nil {
+					log.Printf("Publishing message: %v", err)
+				}
+
+			case "resume":
+				fmt.Println("Sending a resume message")
+				err = pubsub.PublishJSON(
+					amqpChan,
+					routing.ExchangePerilDirect,
+					routing.PauseKey,
+					routing.PlayingState{IsPaused: false},
+				)
+				if err != nil {
+					log.Printf("Publishing message: %v", err)
+				}
+
+			case "quit":
+				fmt.Println("\nExiting...")
+				return
+			default:
+				fmt.Println("Command unknown")
+			}
+		}
+	}
+
 }

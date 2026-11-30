@@ -40,10 +40,12 @@ func DeclareAndBind(
 	}
 	q, err := ampqChan.QueueDeclare(queueName, queueType == "durable", queueType == "transient", queueType == "transient", false, nil)
 	if err != nil {
+		ampqChan.Close()
 		return nil, amqp.Queue{}, err
 	}
 	err = ampqChan.QueueBind(queueName, key, exchange, false, nil)
 	if err != nil {
+		ampqChan.Close()
 		return nil, amqp.Queue{}, err
 	}
 	return ampqChan, q, nil

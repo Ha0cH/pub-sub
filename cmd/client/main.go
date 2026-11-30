@@ -24,11 +24,13 @@ func main() {
 
 	userName, err := gamelogic.ClientWelcome()
 	if err != nil {
-		log.Fatalf("Player connecting: %v", err)
+		log.Printf("Player connecting: %v", err)
+		return
 	}
 	_, _, err = pubsub.DeclareAndBind(connection, routing.ExchangePerilDirect, routing.PauseKey+"."+userName, routing.PauseKey, pubsub.Transient)
 	if err != nil {
-		log.Fatalf("Declaring and binding queue: %v", err)
+		log.Printf("Declaring and binding queue: %v", err)
+		return
 	}
 
 	signalChan := make(chan os.Signal, 1)
