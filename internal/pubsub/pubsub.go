@@ -8,6 +8,13 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
+type SimpleQueueType string
+
+const (
+	Durable   SimpleQueueType = "durable"
+	Transient SimpleQueueType = "transient"
+)
+
 func PublishJSON[T any](ch *amqp.Channel, exchange, key string, val T) error {
 	payload, err := json.Marshal(val)
 	if err != nil {
@@ -18,4 +25,26 @@ func PublishJSON[T any](ch *amqp.Channel, exchange, key string, val T) error {
 		return fmt.Errorf("Publishing message to the exchange: %v", err)
 	}
 	return nil
+}
+
+func DeclareAndBind(
+	conn *amqp.Connection,
+	exchange,
+	queueName,
+	key string,
+	queueType SimpleQueueType, // SimpleQueueType is an "enum" type I made to represent "durable" or "transient"
+) (*amqp.Channel, amqp.Queue, error) {
+	ampqChan, err := conn.Channel()
+	if err != nil {
+		return nil, amqp.Queue{}, err
+	}
+	q, err := ampqChan.QueueDeclare(queueName, queueType == "durable", queueType == "transient", queueType == "transient", false, nil)
+	if err != nil {
+		return nil, amqp.Queue{}, err
+	}
+	err = ampqChan.QueueBind(queueName, key, exchange, false, nil)
+	if err != nil {
+		return nil, amqp.Queue{}, err
+	}
+	return ampqChan, q, nil
 }
