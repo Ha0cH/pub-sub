@@ -22,6 +22,12 @@ func main() {
 	defer connection.Close()
 	fmt.Println("Connected to RabbitMQ server!")
 
+	amqpChan, err := connection.Channel()
+	if err != nil {
+		log.Fatalf("Creating a channel in RabbitMQ connection: %v", err)
+	}
+	defer amqpChan.Close()
+
 	userName, err := gamelogic.ClientWelcome()
 	if err != nil {
 		log.Printf("Player connecting: %v", err)
@@ -33,6 +39,12 @@ func main() {
 	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilDirect, routing.PauseKey+"."+userName, routing.PauseKey, pubsub.Transient, handlerPause(gameState))
 	if err != nil {
 		log.Printf("Subscribing a player pause queue: %v", err)
+		return
+	}
+
+	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilTopic, "army_moves."+userName, "army_moves.*", pubsub.Transient, handlerMove(gameState))
+	if err != nil {
+		log.Printf("Subscribing an army move queue: %v", err)
 		return
 	}
 	signalChan := make(chan os.Signal, 1)
@@ -62,10 +74,17 @@ func main() {
 					fmt.Printf("Spawn error: %v", err)
 				}
 			case "move":
-				_, err := gameState.CommandMove(playerInput)
+				mv, err := gameState.CommandMove(playerInput)
 				if err != nil {
 					fmt.Printf("Move error: %v", err)
+					continue
 				}
+				err = pubsub.PublishJSON(amqpChan, routing.ExchangePerilTopic, "army_moves."+userName, mv)
+				if err != nil {
+					fmt.Printf("Publishing move: %v", err)
+					continue
+				}
+				fmt.Println("The move was published successfully.")
 			case "status":
 				gameState.CommandStatus()
 			case "help":
