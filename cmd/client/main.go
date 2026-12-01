@@ -27,14 +27,14 @@ func main() {
 		log.Printf("Player connecting: %v", err)
 		return
 	}
-	_, _, err = pubsub.DeclareAndBind(connection, routing.ExchangePerilDirect, routing.PauseKey+"."+userName, routing.PauseKey, pubsub.Transient)
-	if err != nil {
-		log.Printf("Declaring and binding queue: %v", err)
-		return
-	}
 
 	gameState := gamelogic.NewGameState(userName)
 
+	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilDirect, routing.PauseKey+"."+userName, routing.PauseKey, pubsub.Transient, handlerPause(gameState))
+	if err != nil {
+		log.Printf("Subscribing a player pause queue: %v", err)
+		return
+	}
 	signalChan := make(chan os.Signal, 1)
 	signal.Notify(signalChan, os.Interrupt)
 	defer signal.Stop(signalChan)
