@@ -16,6 +16,14 @@ const (
 	Transient SimpleQueueType = "transient"
 )
 
+type AcknowledgeType string
+
+const (
+	Ack         AcknowledgeType = "ack"
+	NackRequeue AcknowledgeType = "nackRequeue"
+	NackDiscard AcknowledgeType = "nackDiscard"
+)
+
 func PublishJSON[T any](ch *amqp.Channel, exchange, key string, val T) error {
 	payload, err := json.Marshal(val)
 	if err != nil {
@@ -58,7 +66,7 @@ func SubscribeJSON[T any](
 	queueName,
 	key string,
 	queueType SimpleQueueType, // an enum to represent "durable" or "transient"
-	handler func(T),
+	handler func(T) AcknowledgeType,
 ) error {
 	amqpChan, queue, err := DeclareAndBind(conn, exchange, queueName, key, queueType)
 	if err != nil {
@@ -66,9 +74,11 @@ func SubscribeJSON[T any](
 	}
 	deliveryChan, err := amqpChan.Consume(queue.Name, "", false, false, false, false, nil)
 	if err != nil {
-		return fmt.Errorf("Delivering messages through the queue %v: %v", queueName, err)
+		amqpChan.Close()
+		return fmt.Errorf("Delivering messages through the queue %s: %v", queueName, err)
 	}
 	go func() {
+		defer amqpChan.Close()
 		for msg := range deliveryChan {
 			var val T
 			err := json.Unmarshal(msg.Body, &val)
@@ -79,10 +89,31 @@ func SubscribeJSON[T any](
 				}
 				continue
 			}
-			handler(val)
-			err = msg.Ack(false)
-			if err != nil {
-				log.Printf("Acknowledging message: %v", err)
+			acktype := handler(val)
+			switch acktype {
+			case Ack:
+				log.Println("Acknowledging the message...")
+				err = msg.Ack(false)
+				if err != nil {
+					log.Printf("Acknowledging message: %v", err)
+				}
+			case NackRequeue:
+				log.Println("NackRequeuing the message...")
+				err = msg.Nack(false, true)
+				if err != nil {
+					log.Printf("Nack and requeue message: %v", err)
+				}
+			case NackDiscard:
+				log.Println("NackDiscarding the message...")
+				err = msg.Nack(false, false)
+				if err != nil {
+					log.Printf("Nack and discard message: %v", err)
+				}
+			default:
+				log.Printf("Unknown acknowledgement type: %v", acktype)
+				if err := msg.Nack(false, false); err != nil {
+					log.Printf("Rejecting message: %v", err)
+				}
 			}
 		}
 	}()
