@@ -47,7 +47,7 @@ func DeclareAndBind(
 	if err != nil {
 		return nil, amqp.Queue{}, err
 	}
-	q, err := ampqChan.QueueDeclare(queueName, queueType == "durable", queueType == "transient", queueType == "transient", false, nil)
+	q, err := ampqChan.QueueDeclare(queueName, queueType == "durable", queueType == "transient", queueType == "transient", false, amqp.Table{"x-dead-letter-exchange": "peril_dlx"})
 	if err != nil {
 		ampqChan.Close()
 		return nil, amqp.Queue{}, err
