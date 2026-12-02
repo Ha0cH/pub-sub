@@ -33,8 +33,9 @@ func handlerMove(gs *gamelogic.GameState, amqpChan *amqp.Channel) func(gamelogic
 			)
 			if err != nil {
 				log.Printf("Publishing a war message: %v", err)
+				return pubsub.NackRequeue
 			}
-			return pubsub.NackRequeue
+			return pubsub.Ack
 		case gamelogic.MoveOutcomeSamePlayer:
 			log.Println("Ignoring own move...")
 			return pubsub.NackDiscard
