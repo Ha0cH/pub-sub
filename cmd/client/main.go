@@ -42,9 +42,15 @@ func main() {
 		return
 	}
 
-	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilTopic, "army_moves."+userName, "army_moves.*", pubsub.Transient, handlerMove(gameState))
+	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilTopic, "army_moves."+userName, "army_moves.*", pubsub.Transient, handlerMove(gameState, amqpChan))
 	if err != nil {
 		log.Printf("Subscribing an army move queue: %v", err)
+		return
+	}
+
+	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilTopic, "war", routing.WarRecognitionsPrefix+".*", pubsub.Durable, handlerWar(gameState))
+	if err != nil {
+		log.Printf("Subscribing a war queue: %v", err)
 		return
 	}
 	signalChan := make(chan os.Signal, 1)

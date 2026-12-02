@@ -6,9 +6,11 @@ import (
 
 	"github.com/bootdotdev/learn-pub-sub-starter/internal/gamelogic"
 	"github.com/bootdotdev/learn-pub-sub-starter/internal/pubsub"
+	"github.com/bootdotdev/learn-pub-sub-starter/internal/routing"
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-func handlerMove(gs *gamelogic.GameState) func(gamelogic.ArmyMove) pubsub.AcknowledgeType {
+func handlerMove(gs *gamelogic.GameState, amqpChan *amqp.Channel) func(gamelogic.ArmyMove) pubsub.AcknowledgeType {
 	return func(mv gamelogic.ArmyMove) pubsub.AcknowledgeType {
 		defer fmt.Print("> ")
 		outcome := gs.HandleMove(mv)
@@ -18,7 +20,21 @@ func handlerMove(gs *gamelogic.GameState) func(gamelogic.ArmyMove) pubsub.Acknow
 			return pubsub.Ack
 		case gamelogic.MoveOutcomeMakeWar:
 			log.Println("Move causes war...")
-			return pubsub.Ack
+
+			defender := gs.GetPlayerSnap()
+			err := pubsub.PublishJSON(
+				amqpChan,
+				routing.ExchangePerilTopic,
+				routing.WarRecognitionsPrefix+"."+defender.Username,
+				gamelogic.RecognitionOfWar{
+					Attacker: mv.Player,
+					Defender: defender,
+				},
+			)
+			if err != nil {
+				log.Printf("Publishing a war message: %v", err)
+			}
+			return pubsub.NackRequeue
 		case gamelogic.MoveOutcomeSamePlayer:
 			log.Println("Ignoring own move...")
 			return pubsub.NackDiscard
