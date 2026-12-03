@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
+	"time"
 
 	"github.com/bootdotdev/learn-pub-sub-starter/internal/gamelogic"
 	"github.com/bootdotdev/learn-pub-sub-starter/internal/pubsub"
@@ -96,7 +98,29 @@ func main() {
 			case "help":
 				gamelogic.PrintClientHelp()
 			case "spam":
-				fmt.Println("Spamming not allowed yet!")
+				if len(playerInput) != 2 {
+					fmt.Println("Invalid command: e.g. spam 10")
+					continue
+				}
+				n := playerInput[1]
+				num, err := strconv.Atoi(n)
+				if err != nil {
+					log.Printf("Converting input string to integer: %v", err)
+					continue
+				}
+				for range num {
+					maliciousLog := gamelogic.GetMaliciousLog()
+					msg := routing.GameLog{
+						CurrentTime: time.Now(),
+						Message:     maliciousLog,
+						Username:    userName,
+					}
+					err := pubsub.PublishGob(amqpChan, routing.ExchangePerilTopic, routing.GameLogSlug+"."+userName, msg)
+					if err != nil {
+						log.Printf("Publishing spam game log: %v", err)
+					}
+				}
+
 			case "quit":
 				gamelogic.PrintQuit()
 				return

@@ -163,6 +163,11 @@ func SubscribeGob[T any](
 	if err != nil {
 		return fmt.Errorf("Declare and bind the queue %v: %v", queueName, err)
 	}
+
+	err = amqpChan.Qos(10, 0, false)
+	if err != nil {
+		return fmt.Errorf("Setting up prefetch size: %w", err)
+	}
 	deliveryChan, err := amqpChan.Consume(queue.Name, "", false, false, false, false, nil)
 	if err != nil {
 		amqpChan.Close()
