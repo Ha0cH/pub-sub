@@ -150,3 +150,65 @@ func HelperPublishGameLog(ch *amqp.Channel, userName, msg string) error {
 	}
 	return nil
 }
+
+func SubscribeGob[T any](
+	conn *amqp.Connection,
+	exchange,
+	queueName,
+	key string,
+	queueType SimpleQueueType, // an enum to represent "durable" or "transient"
+	handler func(T) AcknowledgeType,
+) error {
+	amqpChan, queue, err := DeclareAndBind(conn, exchange, queueName, key, queueType)
+	if err != nil {
+		return fmt.Errorf("Declare and bind the queue %v: %v", queueName, err)
+	}
+	deliveryChan, err := amqpChan.Consume(queue.Name, "", false, false, false, false, nil)
+	if err != nil {
+		amqpChan.Close()
+		return fmt.Errorf("Delivering messages through the queue %s: %v", queueName, err)
+	}
+	go func() {
+		defer amqpChan.Close()
+		for msg := range deliveryChan {
+			reader := bytes.NewReader(msg.Body)
+			decoder := gob.NewDecoder(reader)
+			var val T
+			err := decoder.Decode(&val)
+			if err != nil {
+				log.Printf("Decoding gob message %v: %v", msg, err)
+				if err := msg.Nack(false, false); err != nil {
+					log.Printf("Rejecting message: %v", err)
+				}
+				continue
+			}
+			acktype := handler(val)
+			switch acktype {
+			case Ack:
+				log.Println("Acknowledging the message...")
+				err = msg.Ack(false)
+				if err != nil {
+					log.Printf("Acknowledging message: %v", err)
+				}
+			case NackRequeue:
+				log.Println("NackRequeuing the message...")
+				err = msg.Nack(false, true)
+				if err != nil {
+					log.Printf("Nack and requeue message: %v", err)
+				}
+			case NackDiscard:
+				log.Println("NackDiscarding the message...")
+				err = msg.Nack(false, false)
+				if err != nil {
+					log.Printf("Nack and discard message: %v", err)
+				}
+			default:
+				log.Printf("Unknown acknowledgement type: %v", acktype)
+				if err := msg.Nack(false, false); err != nil {
+					log.Printf("Rejecting message: %v", err)
+				}
+			}
+		}
+	}()
+	return nil
+}
