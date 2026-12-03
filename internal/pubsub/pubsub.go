@@ -1,11 +1,15 @@
 package pubsub
 
 import (
+	"bytes"
 	"context"
+	"encoding/gob"
 	"encoding/json"
 	"fmt"
 	"log"
+	"time"
 
+	"github.com/bootdotdev/learn-pub-sub-starter/internal/routing"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -117,5 +121,32 @@ func SubscribeJSON[T any](
 			}
 		}
 	}()
+	return nil
+}
+
+func PublishGob[T any](ch *amqp.Channel, exchange, key string, val T) error {
+	var buffer bytes.Buffer
+	encoder := gob.NewEncoder(&buffer)
+	err := encoder.Encode(val)
+	if err != nil {
+		return fmt.Errorf("Encoding val using gob: %v", err)
+	}
+	err = ch.PublishWithContext(context.Background(), exchange, key, false, false, amqp.Publishing{ContentType: "application/gob", Body: buffer.Bytes()})
+	if err != nil {
+		return fmt.Errorf("Publishing message to the exchange: %w", err)
+	}
+	return nil
+}
+
+func HelperPublishGameLog(ch *amqp.Channel, userName, msg string) error {
+	gameLog := routing.GameLog{
+		CurrentTime: time.Now(),
+		Message:     msg,
+		Username:    userName,
+	}
+	err := PublishGob(ch, routing.ExchangePerilTopic, routing.GameLogSlug+"."+userName, gameLog)
+	if err != nil {
+		return fmt.Errorf("Publishing gamelog: %w", err)
+	}
 	return nil
 }

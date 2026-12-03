@@ -48,7 +48,7 @@ func main() {
 		return
 	}
 
-	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilTopic, "war", routing.WarRecognitionsPrefix+".*", pubsub.Durable, handlerWar(gameState))
+	err = pubsub.SubscribeJSON(connection, routing.ExchangePerilTopic, "war", routing.WarRecognitionsPrefix+".*", pubsub.Durable, handlerWar(gameState, amqpChan))
 	if err != nil {
 		log.Printf("Subscribing a war queue: %v", err)
 		return
